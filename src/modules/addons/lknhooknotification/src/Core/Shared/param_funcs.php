@@ -501,31 +501,45 @@ function moduleUrl(): string
     return systemUrl() . '/modules/addons/lknhooknotification';
 }
 
-function get_passsword_reset_url_for_user(string $email): string
+function get_user_password_reset_raw_token_by_user_id(int $userId): string
 {
-    /** @var null|object{reset_token: string, reset_token_expiry: string} $user */
-    $user = Capsule::table('tblusers')->where('email', $email)->first(['reset_token', 'reset_token_expiry']);
+    $rawToken = Capsule::table('mod_lkn_hook_notification_password_reset_tokens')
+        ->where('user_id', $userId)
+        ->value('token');
 
-    if (!$user ) {
+    if (!is_string($rawToken) || $rawToken === '') {
         throw new Exception();
     }
 
-    /** @var string $userResetToken */
-    $userResetToken = $user->reset_token;
+    return $rawToken;
+}
+
+function get_passsword_reset_url_for_user(string $email): string
+{
+    /** @var null|object{id: int} $user */
+    $user = Capsule::table('tblusers')->where('email', $email)->first(['id']);
+
+    if (!$user) {
+        throw new Exception();
+    }
+
+    $rawToken = get_user_password_reset_raw_token_by_user_id((int) $user->id);
 
     /** @var string $systemUrl */
     $systemUrl = Capsule::table('tblconfiguration')->where('setting', 'SystemURL')->first(['value'])->value;
 
-    return $systemUrl . '/index.php?rp=/password/reset/redeem/' . $userResetToken;
+    return $systemUrl . '/index.php?rp=/password/reset/redeem/' . $user->id . '-' . $rawToken;
 }
 
 function get_user_password_reset_token_by_user_email(string $email): string
 {
-    $resetToken = Capsule::table('tblusers')->where('email', $email)->value('reset_token');
+    /** @var null|object{id: int} $user */
+    $user = Capsule::table('tblusers')->where('email', $email)->first(['id']);
 
-    if (!$resetToken ) {
+    if (!$user) {
         throw new Exception();
     }
 
-    return $resetToken;
+    // A rota /password/reset/redeem/<user_id>-<token> exige o prefixo do user id.
+    return $user->id . '-' . get_user_password_reset_raw_token_by_user_id((int) $user->id);
 }
