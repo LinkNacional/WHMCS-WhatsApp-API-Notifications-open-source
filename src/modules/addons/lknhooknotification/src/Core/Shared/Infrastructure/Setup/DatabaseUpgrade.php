@@ -658,4 +658,23 @@ final class DatabaseUpgrade
             lkn_hn_log('Database 4.8.0 upgrade failed', null, $th->__toString());
         }
     }
+
+    // 4.9.2: token cru do reset de senha para reaproveitar o link enquanto válido.
+    public static function v492(): void
+    {
+        try {
+            $pdo = Capsule::connection()->getPdo();
+
+            $pdo->exec('CREATE TABLE IF NOT EXISTS mod_lkn_hook_notification_password_reset_tokens (
+                user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+                token VARCHAR(64) NOT NULL,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+            lkn_hn_log('Database 4.9.2 success', null, ['password_reset_tokens' => true]);
+        } catch (Throwable $th) {
+            lkn_hn_log('Database 4.9.2 upgrade failed', null, $th->__toString());
+        }
+    }
 }

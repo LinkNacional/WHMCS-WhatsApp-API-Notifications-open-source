@@ -236,25 +236,51 @@ final class PasswordResetService
     }
 
     /**
-     * Gera um novo token de reset apenas se o atual estiver ausente/expirado,
-     * reaproveitando links ainda válidos (evita loop de reset). O módulo controla
-     * a geração do token — não delega ao WHMCS/localAPI.
+     * Reaproveita o token enquanto válido (expira apenas por tempo) ou gera um
+     * novo quando ausente/expirado. O WHMCS 9 valida a rota
+     * /password/reset/redeem/<user_id>-<token> contra o hash bcrypt em
+     * tblusers.reset_token, então o token cru fica na tabela do módulo para
+     * permitir o reaproveitamento sem invalidar o link anterior.
      *
-     * @param object{id: int, reset_token_expiry: string} $user
+     * @param object{id: int, reset_token: string, reset_token_expiry: string} $user
      */
     private function ensureResetToken(object $user): void
     {
         $expiry = $user->reset_token_expiry ? new DateTime($user->reset_token_expiry) : null;
 
-        if ($expiry && $expiry >= new DateTime()) {
-            // Token ainda válido: reaproveita.
-            return;
+        if ($expiry && $expiry >= new DateTime() && !empty($user->reset_token)) {
+            $storedRawToken = Capsule::table('mod_lkn_hook_notification_password_reset_tokens')
+                ->where('user_id', $user->id)
+                ->where('expires_at', '>=', (new DateTime())->format('Y-m-d H:i:s'))
+                ->value('token');
+
+            if (
+                is_string($storedRawToken)
+                && preg_match('/^[a-f0-9]{64}$/', $storedRawToken)
+                && password_verify($storedRawToken, (string) $user->reset_token)
+            ) {
+                // Token ainda válido e com o token cru disponível: reaproveita.
+                return;
+            }
         }
 
+        $rawToken  = bin2hex(random_bytes(32));
+        $now       = new DateTime();
+        $expiresAt = (new DateTime())->modify('+2 hours')->format('Y-m-d H:i:s');
+
         Capsule::table('tblusers')->where('id', $user->id)->update([
-            'reset_token'        => bin2hex(random_bytes(32)),
-            'reset_token_expiry' => (new DateTime())->modify('+2 hours')->format('Y-m-d H:i:s'),
+            'reset_token'        => password_hash($rawToken, PASSWORD_BCRYPT),
+            'reset_token_expiry' => $expiresAt,
         ]);
+
+        Capsule::table('mod_lkn_hook_notification_password_reset_tokens')->updateOrInsert(
+            ['user_id' => $user->id],
+            [
+                'token'      => $rawToken,
+                'expires_at' => $expiresAt,
+                'created_at' => $now->format('Y-m-d H:i:s'),
+            ]
+        );
     }
 
     private function sendWhatsAppNotification(

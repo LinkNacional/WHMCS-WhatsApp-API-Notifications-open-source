@@ -137,6 +137,10 @@ function lknhooknotification_upgrade($vars): void
         DatabaseUpgrade::v480();
     }
 
+    if (version_compare($currentlyInstalledVersion, '4.9.2', '<')) {
+        DatabaseUpgrade::v492();
+    }
+
     (new Smarty())->clearAllCache();
     header('Cache-Control: no-cache, must-revalidate');
     header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');

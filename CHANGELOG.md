@@ -1,3 +1,7 @@
+# 4.9.2 - 14/12/26
+
+- Corrige o link de redefinicao de senha (WhatsApp e e-mail): token no formato `<user_id>-<64hex>` aceito pelo WHMCS 9 com hash bcrypt em tblusers.reset_token, mantendo o reaproveitamento do token valido ate expirar.
+
 # 4.9.1 - 12/11/26
 
 - Corrige o erro de render apos redirecionamento no editor de notificacao (selecao de idioma, primeira template e 404).
