@@ -127,25 +127,26 @@ final class LoginOtpService
             return ['error' => 'expired'];
         }
 
-        // Validação do OTP acontece apenas na primeira chamada (sem client_id).
-        if ($client_id === null) {
-            $maxAttempts = (int) (lkn_hn_config(Settings::LOGIN_OTP_MAX_ATTEMPTS) ?? 5);
+        $maxAttempts = (int) (lkn_hn_config(Settings::LOGIN_OTP_MAX_ATTEMPTS) ?? 5);
 
-            if ((int) $record->attempts >= $maxAttempts) {
-                return ['error' => 'too_many_attempts'];
+        if ((int) $record->attempts >= $maxAttempts) {
+            return ['error' => 'too_many_attempts'];
+        }
+
+        // O OTP é validado SEMPRE, inclusive na etapa de seleção de conta
+        // (quando client_id é informado). Nunca pular a verificação.
+        if (!password_verify($otp, $record->otp_hash)) {
+            Capsule::table('mod_lkn_hook_notification_login_otp')->where('id', $record->id)->increment('attempts');
+
+            // Ao esgotar as tentativas, aplica o bloqueio temporal.
+            if (((int) $record->attempts + 1) >= $maxAttempts) {
+                $this->setBlock($phone);
             }
 
-            if (!password_verify($otp, $record->otp_hash)) {
-                Capsule::table('mod_lkn_hook_notification_login_otp')->where('id', $record->id)->increment('attempts');
+            return ['error' => 'invalid_otp'];
+        }
 
-                // Ao esgotar as tentativas, aplica o bloqueio temporal.
-                if (((int) $record->attempts + 1) >= $maxAttempts) {
-                    $this->setBlock($phone);
-                }
-
-                return ['error' => 'invalid_otp'];
-            }
-
+        if ($record->status === 'pending') {
             Capsule::table('mod_lkn_hook_notification_login_otp')->where('id', $record->id)->update(['status' => 'verified']);
         }
 
