@@ -141,6 +141,19 @@ final class DatabaseSetup
 
             $statement->execute();
 
+            // Reset de senha: token cru para reaproveitamento do link (o WHMCS
+            // valida o hash bcrypt em tblusers.reset_token).
+            $statement = $pdo->prepare(
+                'CREATE TABLE IF NOT EXISTS mod_lkn_hook_notification_password_reset_tokens (
+                    user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+                    token VARCHAR(64) NOT NULL,
+                    expires_at DATETIME NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;'
+            );
+
+            $statement->execute();
+
             // Login OTP: registra os pedidos de OTP/magic link (rate limit + verificação).
             $statement = $pdo->prepare(
                 'CREATE TABLE IF NOT EXISTS mod_lkn_hook_notification_login_otp (
